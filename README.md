@@ -31,7 +31,8 @@ Three sheets, exact column headers:
 
 | Column | Required | Notes |
 |---|---|---|
-| `Sport` | yes | Must match exactly across all three sheets, e.g. `Football (M)` |
+| `Sport` | yes | Just the bare sport name, e.g. `Cricket` or `Football` — reused as-is in `Venues` and `MatchSettings` |
+| `Gender` | no | `M`/`Male`/`Boys` or `F`/`Female`/`Girls`. When set, that sport is automatically split into its own Male and Female bracket, draw, and schedule — you don't need to enter `(M)`/`(F)` in the `Sport` column yourself. Leave blank for a mixed/open sport |
 | `Delegation` | yes | The institution/house/team the entrant represents |
 | `TeamName` | yes | Display name of the team or player |
 | `Seed` | no | Leave blank to let the delegation-safe draw place them automatically |
@@ -40,8 +41,8 @@ Three sheets, exact column headers:
 
 | Column | Required | Notes |
 |---|---|---|
-| `VenueName` | yes | e.g. `Court 1` |
-| `Sport` | yes | Sport this venue hosts that day, or `ALL` for any sport |
+| `VenueName` | yes | e.g. `Court 1`. Add one row per venue you're using — as many as you like |
+| `Sport` | yes | The same bare sport name as in `Entrants` (e.g. `Cricket`, not `Cricket (M)`) — one row covers both its Male and Female brackets. Or `ALL` for any sport |
 | `Day` | yes | `YYYY-MM-DD` |
 | `DayStart` / `DayEnd` | yes | 24h `HH:MM` |
 | `BreakStart` / `BreakEnd` | no | e.g. lunch or prayer break — leave both blank if none |
@@ -50,7 +51,7 @@ Three sheets, exact column headers:
 
 | Column | Required | Notes |
 |---|---|---|
-| `Sport` | yes | Must match `Entrants.Sport` exactly |
+| `Sport` | yes | The same bare sport name as in `Entrants` — one row covers both the Male and Female bracket for that sport |
 | `MatchDurationMinutes` | yes | e.g. `40` |
 | `BufferMinutes` | no | Gap kept free after each match, default `0` |
 | `Format` | no | `Knockout` (default) or `GroupKnockout` |
@@ -59,6 +60,15 @@ Three sheets, exact column headers:
 
 A sport with no `MatchSettings` row still runs (defaults to a 30-minute
 knockout with a 5-minute buffer) but a warning is shown so you can fix it.
+
+**Male/Female split** — add one sport once, with a `Gender` value on each
+entrant row, and the engine does the rest: it draws and schedules Male and
+Female as two separate brackets (their own tabs in the tool, e.g. `Cricket
+(M)` and `Cricket (F)`), and the exported workbook groups every Male row
+before every Female row in `Schedule`, `Results`, and `Champions`, each with
+its own `Gender` column, so the two can be read or printed as separate lists.
+The old workflow of typing `Cricket (M)` directly into `Sport` still works
+unchanged if you prefer it.
 
 ## How the engine works
 

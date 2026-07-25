@@ -58,8 +58,16 @@ export function tournamentStart(sessions) {
   return sessions.length ? Math.min(...sessions.map((s) => s.dayStartAbs)) : 0;
 }
 
+// Strip a trailing " (M)"/" (F)" gender suffix so a venue entered once under
+// the bare sport name (e.g. "Cricket") still covers matches from both the
+// "Cricket (M)" and "Cricket (F)" brackets the engine splits out.
+function baseSportName(sportId) {
+  return String(sportId || '').replace(/\s*\((M|F)\)$/i, '').trim();
+}
+
 function supportsSport(session, sportId) {
-  return session.sport === 'ALL' || session.sport === sportId;
+  if (session.sport === 'ALL' || session.sport === sportId) return true;
+  return session.sport === baseSportName(sportId);
 }
 
 function findEarliestSlot(sessions, sportId, duration, earliestPossibleAbs) {

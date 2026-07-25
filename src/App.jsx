@@ -1,10 +1,21 @@
 import { useMemo, useState, useRef, useCallback } from 'react';
 import Header from './components/Header.jsx';
+import AuthGate from './components/AuthGate.jsx';
+import Hero from './components/Hero.jsx';
 import UploadPanel from './components/UploadPanel.jsx';
+import SportSettings from './components/SportSettings.jsx';
+import VenueSetup from './components/VenueSetup.jsx';
+import { groupVenueRows, flattenVenues } from './engine/venueSetupIO.js';
 import BracketView from './components/BracketView.jsx';
 import ScheduleTable from './components/ScheduleTable.jsx';
 import GroupStage from './components/GroupStage.jsx';
-import { parseInputWorkbook, workbookFromSheets, triggerDownload } from './engine/xlsxIO.js';
+import {
+  parseInputWorkbook,
+  workbookFromSheets,
+  triggerDownload,
+  baseSportName,
+  DEFAULT_SPORT_SETTINGS,
+} from './engine/xlsxIO.js';
 import { buildKnockoutBracket, buildGroupStage, resetMatchCounter } from './engine/bracketBuilder.js';
 import { buildSessions, scheduleRounds, tournamentStart } from './engine/scheduler.js';
 import { buildScheduleRows, buildResultsRows, buildChampionsRows } from './engine/reportBuilder.js';
@@ -23,6 +34,21 @@ function collectAllMatches(sportsData) {
   return matches;
 }
 
+// Byes/walkovers already carry their winner (match.winnerEntrantId) the
+// moment the bracket is built, but every later round only finds a winner by
+// reading the `results` map (same place a real recorded win lands). Without
+// seeding walkovers in here, a bye's winner never advances past round one on
+// screen or in the export. Small single-gender fields lean on byes heavily,
+// so this matters a lot more once a sport can be split into a 2-3 entrant
+// bracket.
+function seedWalkoverResults(matches, into = new Map()) {
+  const next = new Map(into);
+  for (const m of matches) {
+    if (m.isWalkover) next.set(m.id, m.winnerEntrantId);
+  }
+  return next;
+}
+
 export default function App() {
   const [parseErrors, setParseErrors] = useState([]);
   const [entrantsById, setEntrantsById] = useState(new Map());
@@ -37,20 +63,62 @@ export default function App() {
   const sessionsRef = useRef([]);
   const matchSettingsRef = useRef({});
 
+  // Entrants come from the uploaded workbook; venues and per-sport match
+  // settings are now configured in-app (Change 2) via the SportSettings /
+  // VenueSetup screens below, rather than hand-filled Excel sheets.
+  const [rawEntrants, setRawEntrants] = useState([]);
+  const [baseSports, setBaseSports] = useState([]);
+  const [sportSettings, setSportSettings] = useState({});
+  const [venues, setVenues] = useState([]);
+  const [showSetup, setShowSetup] = useState(false);
+
   const handleFile = useCallback(async (file) => {
     const buf = await file.arrayBuffer();
     const parsed = parseInputWorkbook(buf);
     setParseErrors(parsed.errors);
-    if (!parsed.entrants.length || !parsed.venues.length) {
+    if (!parsed.entrants.length) {
       setSummary(null);
+      setRawEntrants([]);
       return;
     }
 
-    resetMatchCounter();
-    matchSettingsRef.current = parsed.matchSettings;
+    const bases = [...new Set(parsed.entrants.map((e) => e.baseSport))];
+    setRawEntrants(parsed.entrants);
+    setBaseSports(bases);
 
-    const eById = new Map(parsed.entrants.map((e) => [e.id, e]));
-    const sessions = buildSessions(parsed.venues);
+    // Pre-fill settings/venues from an old-style full template if the sheets
+    // are present, but never clobber values the person has already edited
+    // in-app (e.g. re-uploading a "Replace input file" after tweaking venues).
+    setSportSettings((prev) => {
+      const next = { ...prev };
+      bases.forEach((b) => {
+        if (!next[b]) next[b] = { ...(parsed.matchSettings[b] || DEFAULT_SPORT_SETTINGS) };
+      });
+      return next;
+    });
+    setVenues((prev) => (prev.length === 0 && parsed.venues.length ? groupVenueRows(parsed.venues) : prev));
+
+    // Clear any previously generated bracket/schedule — it belongs to the
+    // old entrants list and would be stale until "Generate" runs again.
+    setSportOrder([]);
+    setSummary(null);
+    setShowSetup(true);
+  }, []);
+
+  const handleGenerate = useCallback(() => {
+    if (!rawEntrants.length) return;
+    resetMatchCounter();
+
+    const sportsInEntrants = [...new Set(rawEntrants.map((e) => e.sport))];
+    const matchSettingsMap = {};
+    sportsInEntrants.forEach((sportId) => {
+      matchSettingsMap[sportId] = sportSettings[baseSportName(sportId)] || DEFAULT_SPORT_SETTINGS;
+    });
+    matchSettingsRef.current = matchSettingsMap;
+
+    const flatVenues = flattenVenues(venues);
+    const eById = new Map(rawEntrants.map((e) => [e.id, e]));
+    const sessions = buildSessions(flatVenues);
     sessionsRef.current = sessions;
     const start = tournamentStart(sessions);
 
@@ -58,9 +126,9 @@ export default function App() {
     const newUnscheduled = [];
     const newSportsData = {};
 
-    for (const sportId of parsed.sportsInEntrants) {
-      const settings = parsed.matchSettings[sportId];
-      const sportEntrants = parsed.entrants.filter((e) => e.sport === sportId);
+    for (const sportId of sportsInEntrants) {
+      const settings = matchSettingsMap[sportId];
+      const sportEntrants = rawEntrants.filter((e) => e.sport === sportId);
 
       if (settings.format === 'GroupKnockout' && sportEntrants.length >= settings.groupSize * 2) {
         const groupStage = buildGroupStage(sportId, sportEntrants, settings.groupSize);
@@ -102,17 +170,18 @@ export default function App() {
 
     setEntrantsById(eById);
     setSportsData(newSportsData);
-    setSportOrder(parsed.sportsInEntrants);
+    setSportOrder(sportsInEntrants);
     setScheduled(newScheduled);
     setUnscheduled(newUnscheduled);
-    setResults(new Map());
+    setResults(seedWalkoverResults(collectAllMatches(newSportsData)));
     setActiveTab('schedule');
     setSummary({
-      entrantCount: parsed.entrants.length,
-      sportCount: parsed.sportsInEntrants.length,
-      venueCount: parsed.venues.length,
+      entrantCount: rawEntrants.length,
+      sportCount: sportsInEntrants.length,
+      venueCount: flatVenues.length,
     });
-  }, []);
+    setShowSetup(false);
+  }, [rawEntrants, sportSettings, venues]);
 
   const handleSetWinner = useCallback((matchId, entrantId) => {
     setResults((prev) => {
@@ -140,6 +209,7 @@ export default function App() {
         return next;
       });
       setUnscheduled((prev) => [...prev, ...unsch]);
+      setResults((prev) => seedWalkoverResults(knockoutBracket.rounds.flat(), prev));
       setSportsData((prev) => ({
         ...prev,
         [sportId]: { ...prev[sportId], knockoutBracket },
@@ -175,14 +245,41 @@ export default function App() {
   };
 
   const hasData = sportOrder.length > 0;
+  const hasEntrants = rawEntrants.length > 0;
 
   return (
-    <>
+    <AuthGate>
       <Header />
       <main className="app-main">
-        <UploadPanel onFile={handleFile} errors={parseErrors} summary={summary} />
+        {hasEntrants || hasData ? (
+          <UploadPanel onFile={handleFile} errors={parseErrors} summary={summary} />
+        ) : (
+          <Hero>
+            <UploadPanel onFile={handleFile} errors={parseErrors} summary={summary} />
+          </Hero>
+        )}
 
-        {hasData && (
+        {hasEntrants && showSetup && (
+          <div className="setup-panel">
+            <p className="setup-entrants-hint">
+              {rawEntrants.length} entrants across {baseSports.length} sport{baseSports.length === 1 ? '' : 's'}{' '}
+              parsed from the file. Set up match settings and venues below, then generate.
+            </p>
+            <SportSettings
+              sports={baseSports}
+              settings={sportSettings}
+              onChange={(sport, patch) => setSportSettings((prev) => ({ ...prev, [sport]: patch }))}
+            />
+            <VenueSetup sports={baseSports} venues={venues} onChange={setVenues} />
+            <div className="setup-actions">
+              <button className="btn btn-gold" onClick={handleGenerate}>
+                Generate bracket &amp; schedule
+              </button>
+            </div>
+          </div>
+        )}
+
+        {hasData && !showSetup && (
           <>
             <div className="toolbar">
               <nav className="tab-nav">
@@ -213,6 +310,9 @@ export default function App() {
                   );
                 })}
               </nav>
+              <button className="btn" onClick={() => setShowSetup(true)}>
+                Edit venues &amp; settings
+              </button>
               <button className="btn btn-gold" onClick={handleExport}>
                 Export results &amp; schedule (.xlsx)
               </button>
@@ -298,6 +398,6 @@ export default function App() {
           </>
         )}
       </main>
-    </>
+    </AuthGate>
   );
 }

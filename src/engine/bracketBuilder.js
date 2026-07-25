@@ -41,6 +41,10 @@ export function buildKnockoutBracket(sportId, entrants) {
     const a = slots[i];
     const b = slots[i + 1];
     const isWalkover = a.type === 'bye' || b.type === 'bye';
+    // A field much smaller than the mandatory 8/16/32/64 floor (e.g. a
+    // 2-3 entrant single-gender bracket) can leave a round-1 slot with BYEs
+    // on both sides - there's no entrant in it at all, not even by walkover.
+    const bothBye = a.type === 'bye' && b.type === 'bye';
     const match = {
       id: nextMatchId(sportId),
       sport: sportId,
@@ -49,9 +53,8 @@ export function buildKnockoutBracket(sportId, entrants) {
       slotA: a.type === 'entrant' ? { type: 'entrant', entrant: a.entrant } : { type: 'bye' },
       slotB: b.type === 'entrant' ? { type: 'entrant', entrant: b.entrant } : { type: 'bye' },
       isWalkover,
-      winnerEntrantId: isWalkover
-        ? (a.type === 'entrant' ? a.entrant.id : b.entrant.id)
-        : null,
+      bothBye,
+      winnerEntrantId: bothBye ? null : isWalkover ? (a.type === 'entrant' ? a.entrant.id : b.entrant.id) : null,
       clash:
         !isWalkover && a.entrant.delegation === b.entrant.delegation
           ? { delegation: a.entrant.delegation, unavoidable: true }

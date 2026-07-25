@@ -1,20 +1,30 @@
 :root {
-  /* Color — pulled from the Sports at LUMS shield: maroon field, silver/steel
-     horns, warm gold-tan fur, near-black ground. */
-  --ink: #100c0b;
-  --surface: #1a1412;
-  --surface-raised: #241b18;
-  --surface-line: #372a26;
-  --maroon: #7c1c2e;
-  --maroon-deep: #4c0f1c;
-  --maroon-bright: #a4293f;
+  /* Color — pulled from the Sports at LUMS shield, pushed toward a deeper,
+     more dramatic crimson-into-black identity: true-black ground, a
+     saturated crimson field that carries every gradient in the app, and the
+     shield's silver/gold kept as sparing metallic accents. */
+  --ink: #080505;
+  --surface: #140e0d;
+  --surface-raised: #1f1614;
+  --surface-line: #3c2320;
+  --maroon: #8c1023;
+  --maroon-deep: #26060c;
+  --maroon-bright: #e0203f;
+  --crimson-glow: #ff3355;
   --gold: #c9a24a;
-  --gold-bright: #e2c374;
+  --gold-bright: #e8c877;
   --silver: #aab2b9;
-  --cream: #efe8de;
-  --cream-dim: #b8ac9d;
-  --flag: #e2624c;
-  --focus: #e2c374;
+  --cream: #f3ece2;
+  --cream-dim: #b9ac9d;
+  --flag: #ff5b45;
+  --focus: #e8c877;
+
+  /* Signature gradients — red bleeding into black, used consistently across
+     the header, hero, active states, and primary actions. */
+  --gradient-primary: linear-gradient(135deg, var(--crimson-glow) 0%, var(--maroon) 48%, var(--maroon-deep) 100%);
+  --gradient-surface: linear-gradient(160deg, #200a0c 0%, var(--ink) 70%);
+  --gradient-hairline: linear-gradient(90deg, transparent, var(--maroon-bright), var(--crimson-glow), var(--maroon-bright), transparent);
+  --glow-red: 0 0 28px -4px rgba(224, 32, 63, 0.55);
 
   --font-display: 'Oswald', 'Arial Narrow', sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;
@@ -37,8 +47,9 @@ body {
 }
 
 body {
-  background-image: radial-gradient(circle at 15% 0%, rgba(124, 28, 46, 0.35), transparent 45%),
-    radial-gradient(circle at 100% 20%, rgba(201, 162, 74, 0.08), transparent 40%);
+  background-image: radial-gradient(circle at 12% -4%, rgba(224, 32, 63, 0.32), transparent 42%),
+    radial-gradient(circle at 100% 14%, rgba(140, 16, 35, 0.22), transparent 38%),
+    radial-gradient(circle at 50% 100%, rgba(201, 162, 74, 0.05), transparent 45%);
   min-height: 100vh;
 }
 
@@ -85,31 +96,38 @@ button {
 }
 
 .btn {
+  position: relative;
   font-family: var(--font-body);
   font-weight: 600;
   font-size: 0.85rem;
   padding: 0.6rem 1.1rem;
-  border-radius: 4px;
+  border-radius: 6px;
   border: 1px solid var(--surface-line);
   background: var(--surface-raised);
   color: var(--cream);
   cursor: pointer;
-  transition: border-color 0.15s ease, transform 0.1s ease, background 0.15s ease;
+  overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.1s ease, background 0.15s ease, box-shadow 0.2s ease;
 }
 .btn:hover {
-  border-color: var(--gold);
+  border-color: var(--maroon-bright);
   background: var(--surface);
 }
 .btn:active {
   transform: translateY(1px);
 }
 .btn-primary {
-  background: var(--maroon);
+  background: var(--gradient-primary);
   border-color: var(--maroon-bright);
   color: var(--cream);
+  box-shadow: 0 6px 20px -8px rgba(224, 32, 63, 0.55);
 }
 .btn-primary:hover {
-  background: var(--maroon-bright);
+  filter: brightness(1.12);
+  box-shadow: var(--glow-red);
+}
+.btn-primary:active {
+  filter: brightness(0.96);
 }
 .btn-gold {
   background: var(--gold);
